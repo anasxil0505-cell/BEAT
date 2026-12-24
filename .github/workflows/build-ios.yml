@@ -11,15 +11,16 @@ on:
       - '.github/workflows/build-ios.yml'
 permissions:
   contents: read
-  actions: read
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-latest
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
       - name: Install dependencies
         run: npm install
       - name: Add iOS platform
