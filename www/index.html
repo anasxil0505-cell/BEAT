@@ -81,7 +81,7 @@ const $=id=>document.getElementById(id),audio=$('beatAudio');
 let queue=[],index=-1,shuffle=false,repeat=false,likedIds=new Set(JSON.parse(localStorage.getItem('beat-liked')||'[]')),playlists=JSON.parse(localStorage.getItem('beat-playlists')||'[]');
 const save=()=>{localStorage.setItem('beat-liked',JSON.stringify([...likedIds]));localStorage.setItem('beat-playlists',JSON.stringify(playlists))};
 const fmt=n=>{if(!Number.isFinite(n))return'0:00';return Math.floor(n/60)+':'+String(Math.floor(n%60)).padStart(2,'0')};
-const key=item=>item.name+'|'+item.url;
+const key=item=>item.beatId?'local:'+item.beatId:(item.catalogId?'catalog:'+item.catalogId:item.name+'|'+item.url);
 function updatePlayer(){let item=queue[index];if(!item)return;$('beatDock').style.display='block';$('beatDockTitle').textContent=item.name;$('beatBigTitle').textContent=item.name;$('beatDockArtist').textContent=item.type||'Local audio';$('beatBigArtist').textContent=item.type||'On this device';$('beatDockLike').textContent=likedIds.has(key(item))?'♥':'♡';$('likedCount').textContent=likedIds.size+' tracks';$('beatDockPlay').textContent=audio.paused?'▶':'Ⅱ';$('beatPlay').textContent=audio.paused?'▶':'Ⅱ';$('beatDockCover').textContent='♫';}
 function renderCollection(){let section=document.querySelector('#library .tiles');if(!section)return;let fav=section.querySelector('.tile');if(fav){fav.onclick=()=>renderLiked();}let playlistTile=section.querySelectorAll('.tile')[1];if(playlistTile){playlistTile.onclick=()=>{let n=prompt('Name your playlist');if(n&&n.trim()){playlists.push({name:n.trim(),items:[]});save();renderPlaylists()}}}renderPlaylists()}
 function renderLiked(){let box=$('libraryList');box.className='';box.replaceChildren();let liked=mediaItems.filter(x=>likedIds.has(key(x)));let heading=document.createElement('h3');heading.textContent='♥ Liked songs';box.append(heading);if(!liked.length){box.textContent='No liked songs yet. Tap ♡ while playing a track.';return}liked.forEach(item=>box.append(makeMediaRow(item)))}
@@ -129,10 +129,6 @@ let dbReady;
 function openDB(){if(dbReady)return dbReady;dbReady=new Promise((resolve,reject)=>{if(!('indexedDB'in window)){reject(Error('Local storage is unavailable'));return}let req=indexedDB.open(DB,1);req.onupgradeneeded=()=>{let db=req.result;if(!db.objectStoreNames.contains(STORE))db.createObjectStore(STORE,{keyPath:'id',autoIncrement:true})};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)});return dbReady}
 async function storeFile(file){let db=await openDB();return new Promise((resolve,reject)=>{let tx=db.transaction(STORE,'readwrite'),req=tx.objectStore(STORE).add({name:file.name,type:file.type||'audio/*',blob:file,addedAt:Date.now()});req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)})}
 async function loadSaved(){try{let db=await openDB(),rows=await new Promise((resolve,reject)=>{let req=db.transaction(STORE).objectStore(STORE).getAll();req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)});for(let row of rows){if(mediaItems.some(x=>x.beatId===row.id))continue;let item={beatId:row.id,name:row.name,type:row.type,url:URL.createObjectURL(row.blob)};mediaItems.push(item);renderItem(item)}if(rows.length){let note=document.createElement('div');note.className='note';note.textContent='Your imported files are saved on this device and remain available after closing BEAT.';$('downloadList').prepend(note)}}catch(e){console.warn('BEAT local library:',e)}}
-const originalKey=key;
-window.beatPersistentLibrary=true;
-function stableKey(item){return item.beatId?'local:'+item.beatId:(item.catalogId?'catalog:'+item.catalogId:originalKey(item))}
-const oldKey=stableKey;
 const searchButton=document.querySelector('#search .wide');
 if(searchButton)searchButton.textContent='Search music';
 window.searchMusic=async function(){
