@@ -111,5 +111,62 @@ renderCollection();$('likedCount').textContent=likedIds.size+' tracks';
 })();
 </script>
 
+
+<style>
+.catalog-results{display:grid;gap:10px;margin-top:15px}
+.catalog-card{display:flex;align-items:center;gap:11px;padding:10px;border:1px solid var(--line);border-radius:15px}
+.catalog-card img{width:58px;height:58px;border-radius:10px;object-fit:cover;background:#f1eff7}
+.catalog-meta{flex:1;min-width:0}.catalog-meta b,.catalog-meta small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.catalog-meta b{font-size:13px}.catalog-meta small{font-size:11px;color:var(--muted);margin-top:4px}
+.catalog-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:7px}.catalog-actions button{border:1px solid var(--line);background:#fff;border-radius:9px;padding:7px 9px;font-size:11px;font-weight:700}
+.catalog-tag{font-size:10px;color:var(--accent);font-weight:800;letter-spacing:.5px}
+</style>
+<script>
+(()=>{
+const $=id=>document.getElementById(id);
+const DB='beat-local-library',STORE='media';
+let dbReady;
+function openDB(){if(dbReady)return dbReady;dbReady=new Promise((resolve,reject)=>{if(!('indexedDB'in window)){reject(Error('Local storage is unavailable'));return}let req=indexedDB.open(DB,1);req.onupgradeneeded=()=>{let db=req.result;if(!db.objectStoreNames.contains(STORE))db.createObjectStore(STORE,{keyPath:'id',autoIncrement:true})};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)});return dbReady}
+async function storeFile(file){let db=await openDB();return new Promise((resolve,reject)=>{let tx=db.transaction(STORE,'readwrite'),req=tx.objectStore(STORE).add({name:file.name,type:file.type||'audio/*',blob:file,addedAt:Date.now()});req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)})}
+async function loadSaved(){try{let db=await openDB(),rows=await new Promise((resolve,reject)=>{let req=db.transaction(STORE).objectStore(STORE).getAll();req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)});for(let row of rows){if(mediaItems.some(x=>x.beatId===row.id))continue;let item={beatId:row.id,name:row.name,type:row.type,url:URL.createObjectURL(row.blob)};mediaItems.push(item);renderItem(item)}if(rows.length){let note=document.createElement('div');note.className='note';note.textContent='Your imported files are saved on this device and remain available after closing BEAT.';$('downloadList').prepend(note)}}catch(e){console.warn('BEAT local library:',e)}}
+const originalKey=key;
+window.beatPersistentLibrary=true;
+function stableKey(item){return item.beatId?'local:'+item.beatId:(item.catalogId?'catalog:'+item.catalogId:originalKey(item))}
+const oldKey=stableKey;
+const searchButton=document.querySelector('#search .wide');
+if(searchButton)searchButton.textContent='Search music';
+window.searchMusic=async function(){
+let q=($('searchInput').value||$('quickSearch').value).trim();if(!q){$('searchInput').focus();return}
+let box=$('searchResult');box.replaceChildren();let loading=document.createElement('div');loading.className='note';loading.textContent='Searching music catalog…';box.append(loading);
+try{
+let url='https://itunes.apple.com/search?term='+encodeURIComponent(q)+'&media=music&entity=song&limit=20';
+let res=await fetch(url);if(!res.ok)throw Error('Catalog unavailable');let data=await res.json();box.replaceChildren();
+let heading=document.createElement('div');heading.className='catalog-tag';heading.textContent=(data.resultCount||0)+' RESULTS · APPLE MUSIC CATALOG';box.append(heading);
+if(!data.results||!data.results.length){let empty=document.createElement('div');empty.className='empty';empty.textContent='No tracks found. Try another artist or song.';box.append(empty)}
+let list=document.createElement('div');list.className='catalog-results';
+(data.results||[]).forEach(track=>{
+let card=document.createElement('article');card.className='catalog-card';
+let img=document.createElement('img');img.loading='lazy';img.alt='';img.src=(track.artworkUrl100||'').replace('100x100','300x300');
+let meta=document.createElement('div');meta.className='catalog-meta';
+let title=document.createElement('b');title.textContent=track.trackName||'Unknown track';
+let artist=document.createElement('small');artist.textContent=(track.artistName||'Unknown artist')+' · '+(track.collectionName||'Single');
+meta.append(title,artist);
+let actions=document.createElement('div');actions.className='catalog-actions';
+let preview=document.createElement('button');preview.textContent=track.previewUrl?'▶ Preview':'Preview unavailable';preview.disabled=!track.previewUrl;
+preview.onclick=()=>{let item={catalogId:track.trackId,name:track.trackName||'Track',artist:track.artistName||'',type:'audio/mpeg',url:track.previewUrl,artwork:track.artworkUrl100};let existing=mediaItems.find(x=>x.catalogId===item.catalogId);if(!existing){mediaItems.unshift(item);existing=item;renderItem(item)}window.play(existing)};
+let saveBtn=document.createElement('button');saveBtn.textContent='＋ My library';saveBtn.onclick=()=>{let item={catalogId:track.trackId,name:track.trackName||'Track',artist:track.artistName||'',type:'audio/mpeg',url:track.previewUrl||track.trackViewUrl,artwork:track.artworkUrl100};if(!mediaItems.some(x=>x.catalogId===item.catalogId)){mediaItems.unshift(item);renderItem(item)}saveBtn.textContent='Added ✓'};
+let open=document.createElement('button');open.textContent='Open ↗';open.onclick=()=>{if(track.trackViewUrl)window.open(track.trackViewUrl,'_blank','noopener,noreferrer')};
+actions.append(preview,saveBtn,open);meta.append(actions);card.append(img,meta);list.append(card)
+});box.append(list);
+let links=document.createElement('div');links.className='note';links.textContent='More results from official services:';['Spotify','SoundCloud','YouTube'].forEach((name,i)=>{let a=document.createElement('a');a.style.marginRight='12px';a.target='_blank';a.rel='noopener noreferrer';a.textContent=name+' ↗';a.href=[ 'https://open.spotify.com/search/','https://soundcloud.com/search?q=','https://www.youtube.com/results?search_query='][i]+encodeURIComponent(q);links.append(a)});box.append(links)
+}catch(e){box.replaceChildren();let msg=document.createElement('div');msg.className='note';msg.textContent='Music catalog search is temporarily unavailable. You can still search Spotify, SoundCloud and YouTube below.';box.append(msg);['Spotify','SoundCloud','YouTube'].forEach((name,i)=>{let a=document.createElement('a');a.style.display='block';a.style.padding='8px';a.target='_blank';a.rel='noopener noreferrer';a.textContent='Search '+name+' ↗';a.href=['https://open.spotify.com/search/','https://soundcloud.com/search?q=','https://www.youtube.com/results?search_query='][i]+encodeURIComponent(q);box.append(a)})}
+};
+window.importFiles=async function(e){let files=Array.from(e.target.files||[]);e.target.value='';for(let file of files){try{let id=await storeFile(file);let item={beatId:id,name:file.name,type:file.type||'audio/*',url:URL.createObjectURL(file)};mediaItems.unshift(item);renderItem(item)}catch(err){alert('Could not save '+file.name+' to the local library.')}}};
+let oldStable=window.makeMediaRow;
+window.makeMediaRow=function(item){let row=oldStable(item);if(item.artwork){let cover=row.querySelector('.cover');if(cover){cover.textContent='';let img=document.createElement('img');img.src=item.artwork;img.alt='';img.style.cssText='width:100%;height:100%;object-fit:cover;border-radius:12px';cover.append(img)}}return row};
+loadSaved();
+})();
+</script>
+
 </body></html>
 <!-- BEAT iOS build trigger -->
