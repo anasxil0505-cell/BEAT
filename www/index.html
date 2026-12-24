@@ -36,5 +36,80 @@ function renderItem(item){let downloads=document.getElementById('downloadList'),
 function play(item){document.getElementById('miniPlayer').classList.add('show');document.getElementById('nowTitle').textContent=item.name;if(item.type.startsWith('audio/')){if(currentAudio)currentAudio.pause();currentAudio=new Audio(item.url);currentAudio.play().catch(()=>{});}else{let v=document.createElement('video');v.src=item.url;v.controls=true;v.playsInline=true;document.getElementById('downloadList').prepend(v);v.play().catch(()=>{});}}
 function togglePlay(){if(currentAudio){if(currentAudio.paused)currentAudio.play();else currentAudio.pause()}}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-</script></body></html>
+</script>
+<style>
+:root{--accent:#7257e8;--soft:#f4f3f8}
+body{padding-bottom:150px}
+.searchbar,.field{border-radius:16px}
+.hero{background:linear-gradient(125deg,#171421,#39304e);color:#fff;border:0;min-height:190px}
+.hero:after{color:#ffffff18}.hero p{color:#d0cbd9}.hero .eyebrow{color:#c8baff}
+.primary{background:var(--accent)}
+.tiles .tile{cursor:pointer;transition:transform .15s}.tiles .tile:active{transform:scale(.98)}
+.track{border-radius:13px;padding:9px 7px}.track:active{background:#f7f6fa}
+.track .cover{background:linear-gradient(135deg,#e8e1ff,#f5e6ed)}
+.player{bottom:78px;cursor:pointer}
+.player .cover{background:linear-gradient(135deg,#ded5ff,#f4e2ee)}
+#beatDock{position:fixed;z-index:8;bottom:0;left:0;right:0;padding:8px 12px calc(8px + env(safe-area-inset-bottom));background:rgba(255,255,255,.97);backdrop-filter:blur(18px);border-top:1px solid #eceef1}
+#beatDockInner{max-width:520px;margin:auto}
+#beatProgress{width:100%;height:3px;accent-color:var(--accent);display:block;margin:0 0 7px}
+#beatDockRow{display:flex;align-items:center;gap:11px}
+#beatDockCover{width:43px;height:43px;border-radius:10px;background:linear-gradient(135deg,#ded5ff,#f4e2ee);display:grid;place-items:center;font-size:20px;flex-shrink:0}
+#beatDockInfo{min-width:0;flex:1}#beatDockInfo b{font-size:12px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#beatDockInfo small{font-size:10px;color:#858a93}
+.beat-control{border:0;background:transparent;font-size:22px;padding:7px;color:#17191d}
+#beatExpanded{display:none;position:fixed;inset:0;z-index:12;background:#fff;padding:calc(20px + env(safe-area-inset-top)) 24px calc(22px + env(safe-area-inset-bottom));}
+#beatExpanded.open{display:flex;flex-direction:column}
+#beatBigCover{width:min(78vw,340px);aspect-ratio:1;border-radius:25px;margin:8vh auto 30px;background:linear-gradient(135deg,#dcd3ff,#f2dfe9);display:grid;place-items:center;font-size:100px;box-shadow:0 20px 50px #25203318}
+#beatExpanded h2{text-align:center;font-size:23px;margin:0 0 5px}#beatExpanded p{text-align:center;color:#858a93;margin:0}
+#beatSeek{width:100%;accent-color:var(--accent);margin-top:28px}
+#beatTimes{display:flex;justify-content:space-between;color:#858a93;font-size:11px}
+#beatControls{display:flex;align-items:center;justify-content:center;gap:28px;margin:24px 0}
+#beatControls button{border:0;background:transparent;font-size:25px}
+#beatControls #beatPlay{background:#17191d;color:#fff;width:66px;height:66px;border-radius:50%;font-size:25px}
+.beat-inline{display:flex;gap:8px;align-items:center}
+.beat-action{border:1px solid var(--line);background:#fff;border-radius:12px;padding:10px 13px;font-weight:700;font-size:12px}
+.playlist-card{border:1px solid var(--line);border-radius:15px;padding:14px;margin:9px 0}
+#playlistName{width:100%;border:1px solid var(--line);border-radius:12px;padding:12px}
+@media(prefers-reduced-motion:no-preference){.panel.active{animation:beatFade .18s ease}@keyframes beatFade{from{opacity:.6;transform:translateY(3px)}to{opacity:1;transform:none}}}
+</style>
+<div id="beatDock" style="display:none"><div id="beatDockInner"><input id="beatProgress" type="range" min="0" max="1000" value="0" aria-label="Playback position"><div id="beatDockRow"><div id="beatDockCover">♫</div><div id="beatDockInfo"><b id="beatDockTitle">Not playing</b><small id="beatDockArtist">On this device</small></div><button class="beat-control" id="beatDockLike" aria-label="Like track">♡</button><button class="beat-control" id="beatDockPlay" aria-label="Play or pause">▶</button><button class="beat-control" id="beatDockNext" aria-label="Next track">»</button></div></div></div>
+<div id="beatExpanded" aria-hidden="true"><button class="beat-action" id="beatClose" style="align-self:flex-start">⌄ Minimize</button><div id="beatBigCover">♫</div><h2 id="beatBigTitle">Choose a track</h2><p id="beatBigArtist">Your music, your world</p><input id="beatSeek" type="range" min="0" max="1000" value="0" aria-label="Seek"><div id="beatTimes"><span id="beatElapsed">0:00</span><span id="beatDuration">0:00</span></div><div id="beatControls"><button id="beatPrev" aria-label="Previous">|‹</button><button id="beatPlay" aria-label="Play">▶</button><button id="beatNext" aria-label="Next">›|</button></div><div class="beat-inline" style="justify-content:center"><button class="beat-action" id="beatShuffle">⇄ Shuffle: off</button><button class="beat-action" id="beatRepeat">↻ Repeat: off</button></div></div>
+<audio id="beatAudio" preload="metadata" playsinline></audio>
+<script>
+(()=>{
+const $=id=>document.getElementById(id),audio=$('beatAudio');
+let queue=[],index=-1,shuffle=false,repeat=false,likedIds=new Set(JSON.parse(localStorage.getItem('beat-liked')||'[]')),playlists=JSON.parse(localStorage.getItem('beat-playlists')||'[]');
+const save=()=>{localStorage.setItem('beat-liked',JSON.stringify([...likedIds]));localStorage.setItem('beat-playlists',JSON.stringify(playlists))};
+const fmt=n=>{if(!Number.isFinite(n))return'0:00';return Math.floor(n/60)+':'+String(Math.floor(n%60)).padStart(2,'0')};
+const key=item=>item.name+'|'+item.url;
+function updatePlayer(){let item=queue[index];if(!item)return;$('beatDock').style.display='block';$('beatDockTitle').textContent=item.name;$('beatBigTitle').textContent=item.name;$('beatDockArtist').textContent=item.type||'Local audio';$('beatBigArtist').textContent=item.type||'On this device';$('beatDockLike').textContent=likedIds.has(key(item))?'♥':'♡';$('likedCount').textContent=likedIds.size+' tracks';$('beatDockPlay').textContent=audio.paused?'▶':'Ⅱ';$('beatPlay').textContent=audio.paused?'▶':'Ⅱ';$('beatDockCover').textContent='♫';}
+function renderCollection(){let section=document.querySelector('#library .tiles');if(!section)return;let fav=section.querySelector('.tile');if(fav){fav.onclick=()=>renderLiked();}let playlistTile=section.querySelectorAll('.tile')[1];if(playlistTile){playlistTile.onclick=()=>{let n=prompt('Name your playlist');if(n&&n.trim()){playlists.push({name:n.trim(),items:[]});save();renderPlaylists()}}}renderPlaylists()}
+function renderLiked(){let box=$('libraryList');box.className='';box.replaceChildren();let liked=mediaItems.filter(x=>likedIds.has(key(x)));let heading=document.createElement('h3');heading.textContent='♥ Liked songs';box.append(heading);if(!liked.length){box.textContent='No liked songs yet. Tap ♡ while playing a track.';return}liked.forEach(item=>box.append(makeMediaRow(item)))}
+function renderPlaylists(){let old=$('beatPlaylists');if(old)old.remove();let box=document.createElement('div');box.id='beatPlaylists';box.innerHTML='<div class="section"><h2>Your playlists</h2><button class="beat-action" id="beatNewPlaylist">＋ New</button></div>';playlists.forEach((p,i)=>{let card=document.createElement('div');card.className='playlist-card';let title=document.createElement('b');title.textContent=p.name;let count=document.createElement('small');count.style.cssText='display:block;color:#858a93;margin:5px 0 10px';count.textContent=p.items.length+' tracks';let open=document.createElement('button');open.className='beat-action';open.textContent='Open';open.onclick=()=>{let list=p.items.map(k=>mediaItems.find(m=>key(m)===k)).filter(Boolean);let lib=$('libraryList');lib.className='';lib.replaceChildren();let h=document.createElement('h3');h.textContent=p.name;lib.append(h);list.forEach(m=>lib.append(makeMediaRow(m)))};let del=document.createElement('button');del.className='beat-action';del.textContent='Delete';del.style.marginLeft='8px';del.onclick=()=>{playlists.splice(i,1);save();renderPlaylists()};card.append(title,count,open,del);box.append(card)});$('library').append(box);$('beatNewPlaylist').onclick=()=>{let n=prompt('Name your playlist');if(n&&n.trim()){playlists.push({name:n.trim(),items:[]});save();renderPlaylists()}}}
+function playItem(item,list){if(!item||!item.url)return;queue=list&&list.length?list:[item];index=queue.findIndex(x=>key(x)===key(item));audio.src=item.url;audio.load();audio.play().catch(()=>{});updatePlayer();$('miniPlayer').classList.add('show');$('nowTitle').textContent=item.name}
+window.play=function(item){playItem(item,mediaItems)};
+window.togglePlay=function(){if(!audio.src)return;if(audio.paused)audio.play();else audio.pause()};
+$('beatDockPlay').onclick=window.togglePlay;$('beatPlay').onclick=window.togglePlay;
+$('beatDock').addEventListener('click',e=>{if(e.target.closest('button')||e.target.id==='beatProgress')return;$('beatExpanded').classList.add('open');$('beatExpanded').setAttribute('aria-hidden','false')});
+$('beatClose').onclick=()=>{$('beatExpanded').classList.remove('open');$('beatExpanded').setAttribute('aria-hidden','true')};
+$('beatDockLike').onclick=()=>toggleLike();function toggleLike(){let item=queue[index];if(!item)return;let k=key(item);likedIds.has(k)?likedIds.delete(k):likedIds.add(k);save();updatePlayer()}
+$('beatDockNext').onclick=$('beatNext').onclick=()=>next(1);$('beatPrev').onclick=()=>next(-1);
+function next(dir){if(!queue.length)return;if(shuffle&&dir>0)index=Math.floor(Math.random()*queue.length);else index=(index+dir+queue.length)%queue.length;audio.src=queue[index].url;audio.play().catch(()=>{});updatePlayer()}
+$('beatShuffle').onclick=()=>{shuffle=!shuffle;$('beatShuffle').textContent='⇄ Shuffle: '+(shuffle?'on':'off')};
+$('beatRepeat').onclick=()=>{repeat=!repeat;$('beatRepeat').textContent='↻ Repeat: '+(repeat?'on':'off')};
+audio.addEventListener('play',updatePlayer);audio.addEventListener('pause',updatePlayer);audio.addEventListener('ended',()=>{if(repeat){audio.currentTime=0;audio.play()}else if(index<queue.length-1)next(1);else updatePlayer()});
+audio.addEventListener('timeupdate',()=>{let v=audio.duration?audio.currentTime/audio.duration*1000:0;$('beatProgress').value=v;$('beatSeek').value=v;$('beatElapsed').textContent=fmt(audio.currentTime);$('beatDuration').textContent=fmt(audio.duration)});
+function seek(v){if(audio.duration)audio.currentTime=Number(v)/1000*audio.duration}
+$('beatProgress').oninput=e=>seek(e.target.value);$('beatSeek').oninput=e=>seek(e.target.value);
+$('beatExpanded').addEventListener('click',e=>{if(e.target.id==='beatExpanded')$('beatClose').click()});
+if('mediaSession'in navigator){navigator.mediaSession.setActionHandler('play',()=>audio.play());navigator.mediaSession.setActionHandler('pause',()=>audio.pause());navigator.mediaSession.setActionHandler('previoustrack',()=>next(-1));navigator.mediaSession.setActionHandler('nexttrack',()=>next(1))}
+const oldImport=window.importFiles;window.importFiles=function(e){oldImport(e);renderCollection()};
+const oldRender=window.renderItem;window.renderItem=function(item){oldRender(item);renderCollection()};
+const oldMake=window.makeMediaRow;window.makeMediaRow=function(item){let row=oldMake(item);let b=document.createElement('button');b.textContent=likedIds.has(key(item))?'♥':'♡';b.title='Like';b.onclick=()=>{likedIds.has(key(item))?likedIds.delete(key(item)):likedIds.add(key(item));save();b.textContent=likedIds.has(key(item))?'♥':'♡';$('likedCount').textContent=likedIds.size+' tracks'};row.insertBefore(b,row.lastChild);return row};
+const oldSearch=window.searchMusic;window.searchMusic=function(){oldSearch();let q=($('searchInput').value||$('quickSearch').value).trim();if(!q)return;let box=$('searchResult');let add=document.createElement('button');add.className='beat-action';add.textContent='Search again';add.onclick=()=>window.open('https://music.youtube.com/search?q='+encodeURIComponent(q),'_blank','noopener,noreferrer');box.append(add)};
+renderCollection();$('likedCount').textContent=likedIds.size+' tracks';
+})();
+</script>
+
+</body></html>
 <!-- BEAT iOS build trigger -->
