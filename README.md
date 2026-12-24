@@ -14,6 +14,12 @@ BEAT is an iPhone-first music companion with a clean, minimal white interface, b
 - Favorites, user-created playlists and recent listening history stored locally on the device.
 - Media Session controls where supported by iOS/WebKit.
 
+## Documentation
+
+- [Architecture](docs/ARCHITECTURE.md)
+- [Development and release guide](docs/DEVELOPMENT.md)
+- [User guide](docs/USER_GUIDE.md)
+
 ## Important limitations
 - BEAT does not bypass DRM, paywalls, access controls, or platform restrictions.
 - Spotify links are identified and opened in Spotify; protected Spotify tracks are not extracted or downloaded.
